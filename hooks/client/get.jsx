@@ -1,21 +1,21 @@
 /**
- * get-client.jsx — Repository-owned UI for GET routes
+ * get.jsx — Repository-owned UI for GET routes
  * Routes all GET requests through plugins, then falls back to file serving.
  * Plugins handle specialized routes like /view/tmdb/*, /create/tmdb/*, etc.
  */
 
 import React, { useState, useEffect, useCallback } from 'react'
 import { MarkdownRenderer } from '@clevertree/markdown'
-import { registerThemesFromYaml } from '@clevertree/theme'
+import StyleContext from '@clevertree/style'
 import { url } from '@clevertree/meta'
 
-console.log('[get-client] Module loaded')
+console.log('[get] Module loaded')
 globalThis.__DEBUG_HOOKS__ = true;
 
 // Calculate template root by going up two directories from this module
-// From: .../template/hooks/client/get-client.jsx → To: .../template/
+// From: .../template/hooks/client/get.jsx → To: .../template/
 const templateRoot = new URL('../..', url).href
-console.log('[get-client] Template root:', templateRoot)
+console.log('[get] Template root:', templateRoot)
 
 // Wrapper to resolve fetch URLs relative to template root
 // Forces relative resolution even for paths starting with / (use fetch() directly if you want host-relative)
@@ -34,16 +34,16 @@ function fetchRelative(input, init) {
         const resolvedUrl = urlObj.href
         
         if (globalThis.__DEBUG_HOOKS__) {
-            console.log(`[get-client] FETCH START: ${resolvedUrl}`)
+            console.log(`[get] FETCH START: ${resolvedUrl}`)
         }
         
         return fetch(resolvedUrl, init).then(resp => {
             if (globalThis.__DEBUG_HOOKS__) {
-                console.log(`[get-client] FETCH COMPLETE: ${resolvedUrl} (Status: ${resp.status}, OK: ${resp.ok})`)
+                console.log(`[get] FETCH COMPLETE: ${resolvedUrl} (Status: ${resp.status}, OK: ${resp.ok})`)
             }
             return resp
         }).catch(err => {
-            console.error(`[get-client] FETCH FAILED: ${resolvedUrl}`, err)
+            console.error(`[get] FETCH FAILED: ${resolvedUrl}`, err)
             throw err
         })
     }
@@ -53,7 +53,6 @@ function fetchRelative(input, init) {
 let tmdbPlugin = null
 let ytsPlugin = null
 let layoutComponent = null
-let themesRegistered = false
 let envCache = null
 
 async function fetchEnv() {
@@ -74,20 +73,6 @@ async function fetchEnv() {
     }
 }
 
-async function registerTemplateThemeStyles() {
-    if (themesRegistered) return
-    themesRegistered = true
-    try {
-        if (typeof registerThemesFromYaml === 'function') {
-            await registerThemesFromYaml('./theme.yaml')
-            return
-        }
-        console.warn('[get-client] registerThemesFromYaml not available from @clevertree/theme, skipping theme registration')
-    } catch (err) {
-        console.warn('[get-client] Failed to register theme YAML:', err)
-    }
-}
-
 function isMarkdownPath(path) {
     if (!path) return false
     const lower = path.toLowerCase()
@@ -99,15 +84,15 @@ async function fetchMarkdownContent(path) {
     let headContentType = ''
 
     try {
-        console.log('[get-client] FETCH: HEAD', target, '(checking markdown eligibility)')
+        console.log('[get] FETCH: HEAD', target, '(checking markdown eligibility)')
         const headResp = await fetchRelative(target, { method: 'HEAD' })
-        console.log('[get-client] FETCH RESPONSE: HEAD', target, '→ status:', headResp.status, 'ok:', headResp.ok, 'contentType:', headResp.headers.get('content-type'))
+        console.log('[get] FETCH RESPONSE: HEAD', target, '→ status:', headResp.status, 'ok:', headResp.ok, 'contentType:', headResp.headers.get('content-type'))
         headContentType = headResp.headers.get('content-type') || ''
         if (headResp.status === 404) {
             throw new Error(`File not found: ${target}`)
         }
     } catch (err) {
-        console.warn('[get-client] HEAD check failed; continuing to GET:', err?.message || err)
+        console.warn('[get] HEAD check failed; continuing to GET:', err?.message || err)
     }
 
     const looksLikeMarkdown = isMarkdownPath(target) || headContentType.toLowerCase().includes('markdown')
@@ -116,7 +101,7 @@ async function fetchMarkdownContent(path) {
     }
 
     const resp = await fetchRelative(target)
-    console.log('[get-client] FETCH RESPONSE: GET', target, '→ status:', resp.status, 'ok:', resp.ok, 'contentType:', resp.headers.get('content-type'))
+    console.log('[get] FETCH RESPONSE: GET', target, '→ status:', resp.status, 'ok:', resp.ok, 'contentType:', resp.headers.get('content-type'))
     if (!resp.ok) {
         throw new Error(`Failed to load markdown: ${target} (status ${resp.status})`)
     }
@@ -139,7 +124,7 @@ async function loadPlugin(name) {
         const pluginModule = await import(`./plugin/${name}.mjs`);
         return pluginModule?.default || pluginModule;
     } catch (err) {
-        console.warn(`[get-client] Failed to load plugin '${name}':`, err);
+        console.warn(`[get] Failed to load plugin '${name}':`, err);
         return null;
     }
 }
@@ -158,7 +143,7 @@ function GetClientComponent() {
         if (typeof to !== 'string' || !to) return
         const dest = to.startsWith('/') ? to : `/${to}`
         setPath(dest)
-        console.debug('[get-client] navigate internal state:', dest)
+        console.debug('[get] navigate internal state:', dest)
     }, [])
 
     // Handle async initialization and routing in useEffect
@@ -167,22 +152,20 @@ function GetClientComponent() {
 
         async function loadContent() {
             try {
-                await registerTemplateThemeStyles()
-
                 async function fetchOptions() {
                     try {
-                        console.log('[get-client] FETCH: OPTIONS / (method: OPTIONS)');
+                        console.log('[get] FETCH: OPTIONS / (method: OPTIONS)');
                         const resp = await fetchRelative('/', { method: 'OPTIONS' });
-                        console.log('[get-client] FETCH RESPONSE: OPTIONS / → status:', resp.status, 'ok:', resp.ok, 'contentType:', resp.headers.get('content-type'));
+                        console.log('[get] FETCH RESPONSE: OPTIONS / → status:', resp.status, 'ok:', resp.ok, 'contentType:', resp.headers.get('content-type'));
                         if (!resp.ok) {
-                            console.warn('[get-client] OPTIONS fetch failed, returning empty object');
+                            console.warn('[get] OPTIONS fetch failed, returning empty object');
                             return {};
                         }
                         const data = await resp.json();
-                        console.log('[get-client] FETCH DATA: OPTIONS / → ', Object.keys(data || {}));
+                        console.log('[get] FETCH DATA: OPTIONS / → ', Object.keys(data || {}));
                         return data;
                     } catch (err) {
-                        console.error('[get-client] FETCH ERROR: OPTIONS / →', err.message);
+                        console.error('[get] FETCH ERROR: OPTIONS / →', err.message);
                         return {};
                     }
                 }
@@ -228,7 +211,7 @@ function GetClientComponent() {
                 if (tmdbPlugin && typeof tmdbPlugin.handleGetRequest === 'function') {
                     pluginResult = await tmdbPlugin.handleGetRequest(path, { navigate, MarkdownRenderer, env });
                     if (pluginResult) {
-                        console.log('[get-client] TMDB plugin handled request');
+                        console.log('[get] TMDB plugin handled request');
                         if (!cancelled) setContent(wrap(pluginResult, await fetchOptions()));
                         return;
                     }
@@ -237,7 +220,7 @@ function GetClientComponent() {
                 if (ytsPlugin && typeof ytsPlugin.handleGetRequest === 'function') {
                     pluginResult = await ytsPlugin.handleGetRequest(path, { navigate, MarkdownRenderer, env });
                     if (pluginResult) {
-                        console.log('[get-client] YTS plugin handled request');
+                        console.log('[get] YTS plugin handled request');
                         if (!cancelled) setContent(wrap(pluginResult, await fetchOptions()));
                         return;
                     }
@@ -245,7 +228,7 @@ function GetClientComponent() {
 
                 // Root path (/) - render template README.md
                 if (path === '/') {
-                    console.debug('[get-client] Root path matched, rendering template README.md');
+                    console.debug('[get] Root path matched, rendering template README.md');
                     const { content } = await fetchMarkdownContent('/README.md');
                     const readmeElement = <MarkdownRenderer content={content} navigate={navigate} />;
                     if (!cancelled) setContent(wrap(readmeElement, await fetchOptions()));
@@ -256,7 +239,7 @@ function GetClientComponent() {
                 const searchMatch = path.match(/^\/search\/([^?]+)(?:\?(.*))?$/);
                 if (searchMatch) {
                     const query = decodeURIComponent(searchMatch[1] || '').trim();
-                    console.debug('[get-client] Search route matched with query:', query);
+                    console.debug('[get] Search route matched with query:', query);
                     try {
                         const env = await fetchEnv();
                         const queryMod = await import('./query-client.jsx');
@@ -277,7 +260,7 @@ function GetClientComponent() {
                             return;
                         }
                     } catch (e) {
-                        console.error('[get-client] Failed to load query-client.jsx', e);
+                        console.error('[get] Failed to load query-client.jsx', e);
                         throw new Error('Failed to load query module: hooks/client/query-client.jsx')
                     }
                     throw new Error('Failed to load query module: hooks/client/query-client.jsx')
@@ -290,7 +273,7 @@ function GetClientComponent() {
                 if (!cancelled) setContent(wrap(element, opts));
                 return;
             } catch (err) {
-                console.error('[get-client] Error loading content:', err.message, err.stack)
+                console.error('[get] Error loading content:', err.message, err.stack)
                 if (!cancelled) setError(err)
             }
         }
@@ -395,9 +378,13 @@ function GetClientComponent() {
 
 // Hook entry point - returns the component
 export default function getClient() {
-    console.log('[get-client] Hook called')
-    console.log('[get-client] React:', typeof React, React?.constructor?.name)
-    return <GetClientComponent />
+    console.log('[get] Hook called')
+    console.log('[get] React:', typeof React, React?.constructor?.name)
+    return (
+        <StyleContext src="hooks/client/theme.yaml">
+            <GetClientComponent />
+        </StyleContext>
+    )
 }
 // Test change Tue Jan  6 10:33:18 AM EST 2026
 // Test change Tue Jan  6 10:40:54 AM EST 2026

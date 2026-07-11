@@ -4,15 +4,23 @@ description: "A repository of movies using the Relay protocol."
 client:
   hooks:
     get:
-      path: hooks/client/get-client.jsx
+      path: hooks/client/get.jsx
 server:
   hooks:
+    get:
+      path: hooks/server/get.cs
     pre-commit:
-      path: hooks/server/pre-commit.mjs
+      path: hooks/server/pre-commit.cs
     pre-receive:
-      path: hooks/server/pre-receive.mjs
+      path: hooks/server/pre-receive.cs
     index:
-      path: hooks/server/index.mjs
+      path: hooks/server/index.cs
+    query:
+      path: hooks/server/query.cs
+    mcp:
+      path: hooks/server/mcp.cs
+  search:
+    plugin: sqlite
 git:
   # Auto-push facilitates P2P synchronization between peers
   autoPush:

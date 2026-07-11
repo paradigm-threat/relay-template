@@ -1,22 +1,38 @@
-import { optimizeRasterFromGetContext } from '@relay/image';
+import { markdownHtmlFromGetContext } from '@relay/md';
+import { resolveIpfsFromGetContext, fetchIpfsBytesFromGetContext } from '@relay/ipfs';
+import { queryWidth, optimizeRasterFromGetContext } from '@relay/image';
 
 // =============================================================================
 // server.hooks.get — CleverScript (.cs) dynamic GET hook
 // =============================================================================
-//
 
 export default function run(ctx, next) {
-  var optimized = optimizeRasterFromGetContext(ctx);
-  /* CleverScript: Statement::Return inside if/for blocks is ignored; use one tail return + ternary. */
-  return optimized !== null ? optimized : next();
+  /* .md → HTML */
+  var html = markdownHtmlFromGetContext(ctx);
+  if (html !== null) { return html; }
+
+  /* Default resolver: .relay/assets/{relPath}.ipfs (centralDir) */
+  var maxW = queryWidth(ctx);
+  if (maxW !== null) {
+    var bytes = fetchIpfsBytesFromGetContext(ctx);
+    if (bytes !== null) {
+      var webp = optimizeRasterFromGetContext(ctx, bytes, { width: maxW });
+      if (webp !== null) { return webp; }
+    }
+    return next();
+  }
+
+  var file = resolveIpfsFromGetContext(ctx);
+  if (file !== null) { return file; }
+
+  return next();
 }
 
 // WHEN THIS RUNS
 //   Relay serves files from Git first. If the requested URL path is *not* a blob/tree
 //   in the repo on the current branch, the gateway may invoke this hook instead (see
-//   `server.hooks.get.path` in your repo `.relay.yaml`). Raster requests with sizing
-//   query params can also intersect this hook depending on relay behavior — see Relay
-//   docs: relay-gateway/docs/SERVER_HOOKS.md (section "Dynamic GET").
+//   `server.hooks.get.path` in your repo `.relay.yaml`). Raster resize runs only when
+//   this hook calls `queryWidth` + `optimizeRasterFromGetContext` — not from gateway `?w=`.
 //
 // ENTRYPOINT
 //   export default function run(ctx, next)
@@ -24,12 +40,13 @@ export default function run(ctx, next) {
 //   `ctx` — object built by the gateway. Commonly useful fields:
 //     relPath       — repo-relative path requested (slashes, no leading slash per relay)
 //     branch, repo — branch name and bare-repo slug for this HTTP host
-//     query         — parsed query-string object (strings); `?w=` / `width=` may appear as numbers on ctx too
+//     query         — parsed query-string object (strings); use queryWidth(ctx) for resize width
 //     requestHeaders — sanitized snapshot of inbound headers (Cookie, Authorization, etc. stripped)
 //     contentType   — MIME for the attempted path when known
 //     bodyBase64    — present when the gateway is resizing a raster (decode in Rust, not here)
 //     commitSha, blobOid — Git object ids when applicable (e.g. resize path)
-//     w             — max width hint (number) when `?w=` / `width=` is valid (1…8192)
+//     embedMarkdownRequest — true when the resolved blob is markdown and the client asked for an
+//     embed view (`Accept: text/html` / `application/xhtml+xml`, or `?embed=1`). See embed docs above.
 //
 //   `next` — a function injected only for GET hooks. Calling `return next()` asks the gateway
 //   to serve `ctx.relPath` as a normal file response (Rust reads the blob): UTF‑8/text vs
@@ -39,11 +56,14 @@ export default function run(ctx, next) {
 //
 // LIBRARIES AVAILABLE (virtual modules — no npm)
 //
-//   import { optimizeRasterFromGetContext } from '@relay/image'
-//     High-level raster path: if the request qualifies (raster MIME + sizing, etc.), returns
-//     a ready-made hook object { kind:'file', contentType:'image/webp', bodyBase64, headers }
-//     with resize + WebP + optional disk cache done in Rust. Otherwise returns null so you can
-//     fall through — e.g. `return next()`.
+//   import { resolveIpfsFromGetContext, fetchIpfsBytesFromGetContext } from '@relay/ipfs'
+//     resolveIpfsFromGetContext(ctx) — default: .relay/assets/{relPath}.ipfs
+//     resolveIpfsFromGetContext(ctx, { sources: ["inline","manifest"], ... }) for legacy layout
+//     fetchIpfsBytesFromGetContext(ctx, ipfsOpts?) — bytes object for optimizeRaster; no HTTP wrapper
+//
+//   import { queryWidth, optimizeRasterFromGetContext } from '@relay/image'
+//     queryWidth(ctx) / queryWidth(ctx, { keys: ["maxWidth","w"] }) — width from ctx.query only
+//     optimizeRasterFromGetContext(ctx, bytes?, { width }) — WebP resize; does not fetch IPFS
 //
 //   import { toWebp } from '@relay/image'
 //     Lower level: `(base64String, maxWidth?) => base64WebpString`. Full decode/encode still

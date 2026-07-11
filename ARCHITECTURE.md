@@ -8,18 +8,19 @@ The relay-template is a self-contained, decoupled repository hook system. Each r
 
 Repository behavior is managed via `.relay.yaml` at the root. This file defines:
 - **client**: JSX hook entry points for rendering.
-- **server**: Node.js hook entry points for commit validation.
+- **server**: CleverScript (`.cs`) hook paths for commit validation, indexing extension, and dynamic GET.
 - **git**: Infrastructure rules for branch protection and P2P synchronization.
 
 See [README.md](README.md) for more details on the configuration schema.
 
 ## Server-Side Implementation
 
-The repository includes server-side hooks that run within the Relay environment:
-- `pre-commit.mjs`: Runs on `PUT` requests to validate files before committing.
-- `pre-receive.mjs`: Runs on `git push` to validate entire commits.
-- `.relay/validation.mjs`: Centralized validation logic used by both hooks.
-- `lib/utils.mjs`: Shared library for Git and environment interaction.
+The repository includes server-side CleverScript hooks executed in-process by the gateway:
+- `hooks/server/pre-commit.cs`: Runs on `PUT` before the ref advances.
+- `hooks/server/pre-receive.cs`: Runs on `git push` after native branch rules.
+- `hooks/server/index.cs`: Optional; runs after Rust indexes `data/**/meta.yaml` into `index.db.json`.
+- `hooks/server/get.cs`: Optional; dynamic GET for paths missing from the tree.
+- `.relay/validation.cs`: Optional shared logic; load via `import { readFile } from '@relay/git'` from other hooks if desired.
 
 Infrastructure features like **Signature Verification** and **Auto-Push** are handled natively by the Rust dispatcher based on settings in `.relay.yaml`.
 
@@ -47,7 +48,7 @@ The SWC transpiler may incorrectly wrap `return (` statements with parentheses i
 - **Removed**: `params`, `helpers.navigate`, branch tracking from context.
 
 ### 2. **Self-Contained Routing**
-- `get-client.jsx` manages its own routing state using React `useState()`.
+- `get.jsx` manages its own routing state using React `useState()`.
 - Navigation is handled internally via `setPath()` — **no History API, no window object manipulation**.
 - The repo routing system is completely decoupled from browser history or the host.
 
@@ -84,7 +85,7 @@ The hook context now provides:
 
 ## Component Structure
 
-### get-client.jsx
+### get.jsx
 
 Main entry point for the hook system.
 
@@ -136,7 +137,7 @@ export async function handleQuery(query, options, ctx) {
 
 1. User interacts with Layout (path input, search, back button).
 2. Layout calls `onNavigate(newPath)`.
-3. `get-client.jsx` updates `setPath(newPath)`.
+3. `get.jsx` updates `setPath(newPath)`.
 4. Component re-renders with new path; route handlers execute.
 5. Result is rendered via Layout.
 

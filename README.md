@@ -22,7 +22,7 @@ These run in the browser or client application when users interact with the repo
 
 | Hook             | Purpose                                                                                                                                                |
 |------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `get-client.jsx` | Main router handling all GET requests: file serving, search, and detail views. Routes through plugins before falling back to file serving or 404 page. |
+| `get.jsx` | Main router handling all GET requests: file serving, search, and detail views. Routes through plugins before falling back to file serving or 404 page. |
 | `missing.mjs`    | 404 fallback page rendered when a file or route is not found                                                                                           |
 
 **Router Routes:**
@@ -65,7 +65,7 @@ or
 null
 ```
 
-Plugins are loaded on-demand by `get-client.jsx` and can delegate to component libraries.
+Plugins are loaded on-demand by `get.jsx` and can delegate to component libraries.
 
 ### Component Libraries
 
@@ -82,15 +82,16 @@ Reusable UI components located in `components/`:
 
 These run on the server during git operations:
 
-| Hook              | Purpose                                                                   |
-|-------------------|---------------------------------------------------------------------------|
-| `pre-commit.mjs`  | Validates changes before a commit is created (executed on PUT)            |
-| `pre-receive.mjs` | Validates incoming commits before accepting a push (executed on git push) |
+| Hook               | Purpose                                                                   |
+|--------------------|---------------------------------------------------------------------------|
+| `pre-commit.cs`    | Validates changes before a commit is created (executed on PUT)          |
+| `pre-receive.cs`   | Validates incoming commits before accepting a push (executed on push) |
+| `index.cs`         | Optional; runs after Rust indexes `data/**/meta.yaml` into the JSON DB  |
+| `get.cs`           | Optional; dynamic GET for paths missing from the Git tree               |
 
 ### Supporting Files
 
-- `lib/utils.mjs` — Shared utility functions for server hooks
-- `lib/validation-util.mjs` — Validation helper functions
+- `.relay/validation.cs` — Optional shared validation (load from hooks via `import { readFile } from '@relay/git'`)
 - `*.yaml` — Configuration files for git rules, sources, schemas, etc.
 
 ## Configuration Files
@@ -106,13 +107,15 @@ version: "1.0.0"
 # JSX Hook mapping
 client:
   hooks:
-    get: { path: "hooks/client/get-client.jsx" }
+    get: { path: "hooks/client/get.jsx" }
 
-# Node.js Server Hook mapping
+# CleverScript server hooks (.cs only)
 server:
   hooks:
-    pre-commit: { path: "hooks/server/pre-commit.mjs" }
-    pre-receive: { path: "hooks/server/pre-receive.mjs" }
+    get: { path: "hooks/server/get.cs" }
+    pre-commit: { path: "hooks/server/pre-commit.cs" }
+    pre-receive: { path: "hooks/server/pre-receive.cs" }
+    index: { path: "hooks/server/index.cs" }
 
 git:
   # P2P Peer synchronization
@@ -131,14 +134,7 @@ git:
 
 ## Testing Hooks
 
-### Server Hooks Integration Test
-You can test the validation logic in isolation without executing a full Git push:
-
-```bash
-node tests/test_hooks.mjs
-```
-
-This script simulates the `pre-receive` execution by mocking the `stdin` context and environment variables.
+Exercise server hooks with a real **`git push`** (and **`relay-hook-handler`** on the bare repo) or with HTTP **`PUT`**; hooks receive JSON context and use **`import { readFile } from '@relay/git'`** to read the tree.
 
 ```yaml
 name: "Movie Repository"
@@ -146,13 +142,17 @@ version: "1.0.0"
 client:
   hooks:
     get:
-      path: /hooks/client/get-client.jsx
+      path: /hooks/client/get.jsx
 server:
   hooks:
+    get:
+      path: /hooks/server/get.cs
     pre-commit:
-      path: /hooks/server/pre-commit.mjs
+      path: /hooks/server/pre-commit.cs
     pre-receive:
-      path: /hooks/server/pre-receive.mjs
+      path: /hooks/server/pre-receive.cs
+    index:
+      path: /hooks/server/index.cs
 ```
 
 ### `rules.yaml`

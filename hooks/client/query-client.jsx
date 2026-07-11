@@ -34,6 +34,26 @@ export default async function queryHook({ params, navigate, env } = {}) {
     let total = 0
     let sourceUsed = requestedSource
 
+    async function runLocal() {
+      if (!params || !params.repo) {
+        console.warn('[query-client] Local query requested but no repo header available');
+        return { items: [], total: 0 };
+      }
+      try {
+        const queryPath = text ? `/${encodeURIComponent(text)}` : '/';
+        const resp = await fetch(queryPath, {
+          method: 'QUERY'
+        });
+        if (!resp.ok) throw new Error(`QUERY failed: ${resp.status}`);
+        const data = await resp.json();
+        const items = data.results || [];
+        return { items, total: items.length };
+      } catch (err) {
+        console.error('[query-client] Local query failed:', err);
+        return { items: [], total: 0, error: err.message };
+      }
+    }
+
     async function runTmdb() {
       const mod = await import('./plugin/tmdb.mjs')
       const out = await mod.handleQuery(text || q, { source: 'tmdb', page, pageSize }, env)
@@ -61,6 +81,14 @@ export default async function queryHook({ params, navigate, env } = {}) {
       results = out.items || out.results || []
       total = out.total || (out.items ? out.items.length : 0)
       sourceUsed = 'tmdb'
+    } else if (requestedSource === 'local') {
+      const out = await runLocal()
+      if (out?.error) {
+        return <div className="p-4 text-red-500">Local error: {out.error}</div>
+      }
+      results = out.items || []
+      total = out.total || results.length
+      sourceUsed = 'local'
     } else if (requestedSource === 'all') {
       const [tm, yt] = await Promise.all([runTmdb(), runYts()])
       const errors = [tm?.error, yt?.error].filter(Boolean)

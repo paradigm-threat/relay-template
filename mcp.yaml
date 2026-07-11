@@ -1,0 +1,16 @@
+name: relay-template
+version: "0.1.0"
+tools:
+  search_site:
+    description: Search indexed meta.yaml rows via QUERY / sqlite
+    aliases: [search]
+    via: query
+    collection: index
+  research_status:
+    description: Coverage envelope for a question against the sqlite index
+    via: research_status
+    collection: index
+  read_article:
+    description: Read a blob by path
+    aliases: [fetch]
+    via: git_read

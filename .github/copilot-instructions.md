@@ -8,48 +8,46 @@ Template structure for Relay hooks - reference implementation for hook patterns 
 relay-template/
 ├── .relay.yaml               - Unified repo configuration
 ├── .relay/
-│   └── validation.mjs        - Shared validation logic
+│   └── validation.cs         - Optional shared validation (load via import from '@relay/git' from hooks)
 ├── hooks/
 │   ├── client/               - JSX/TSX hooks for Relay clients
-│   │   ├── get-client.jsx
+│   │   ├── get.jsx
 │   │   └── query-client.jsx
-│   └── server/               - Node.js hooks for server validation
-│       ├── pre-commit.mjs
-│       ├── pre-receive.mjs
-│       └── lib/utils.mjs     - Server hook utilities
+│   └── server/               - CleverScript (.cs) server hooks
+│       ├── pre-commit.cs
+│       ├── pre-receive.cs
+│       ├── index.cs
+│       └── get.cs
 └── media/                    - Assets
 ```
 
 ## Repository Configuration (`.relay.yaml`)
 The single source of truth for the repository. Controls:
 - **Client Hooks**: Mapping of command keys to `.jsx` file paths.
-- **Server Hooks**: Node.js scripts for commit validation.
+- **Server Hooks**: CleverScript (`.cs`) paths under `server.hooks` (see relay-gateway `docs/SERVER_HOOKS.md`).
 - **Git Rules**: Native Rust enforcement (Signature checks, auto-push syncing).
 
 ## Server-Side Hooks
 
 ### Architecture
-Server hooks are orchestrated by the Rust `relay-hook-handler`.
-1. **Piped Context**: Hooks receive a `__hook_context` global via `stdin` (injected by Rust).
-2. **Context Contents**: Includes `commit` (hash, author, message), `branch`, and `files` (base64 encoded contents).
-3. **Execution**: Scripts are executed in a Node.js environment (for `pre-commit`) or a sandboxed VM (for `pre-receive`).
+Server hooks are executed in-process by relay-gateway / `relay-hook-handler` (CleverScript only; no Node).
+1. **Context**: The default export’s first parameter is JSON: `old_commit`, `new_commit`, `branch`, `files` (path → base64), `is_verified`, etc.
+2. **`@relay/git`**: `import { readFile, readFileBase64 } from '@relay/git'` — reads from the **new** commit on the hook branch.
+3. **`@relay/image`**: `import { toWebp } from '@relay/image'` — only for **`server.hooks.get`** / dynamic GET with raster resize; not available in pre-commit / QUERY.
 
-### Shared Validation Logic (`.relay/validation.mjs`)
-To ensure consistency, both `pre-commit` and `pre-receive` should delegate to `.relay/validation.mjs`.
-- **API**: Receives an object with `listStaged()`, `readFile(path)`, and `log(msg)`.
-- **Whitelisting**: Enforces that only allowed files/directories are modified.
+### Shared validation (`.relay/validation.cs`)
+Optional; load from `pre-commit.cs` / `pre-receive.cs` with `readFile(".relay/validation.cs")` from **`@relay/git`** if you want one module reused by both hooks.
 
-### Utility Library (`hooks/server/lib/utils.mjs`)
-Provides helpers for parsing the piped context and interacting with the validator. Note: Direct OS access (`fs`, `path`) is being phased out in favor of the injected `Relay` global.
+There is **no** global **`Relay`** in server CleverScript.
 
-## Database & Indexing (Planned)
-- Indexing logic moves to a per-branch system.
-- Database files stored in `.relay_data/branches/[branch]/index.db`.
-- Just-in-Time refresh triggered by the server's `QUERY` method.
+## Database & Indexing
+- Per-branch SQLite at `.relay_data/branches/[branch]/index.db` (default search plugin).
+- Just-in-Time refresh on `QUERY` / MCP search when `indexed_head` lags tip.
+- CleverScript `query.cs` only **routes** to the plugin — see `relay-gateway/docs/QUERY_CLEVERSCRIPT.md`.
 
 ## Hook Architecture (Client)
 
-### Main Hook: get-client.jsx
+### Main Hook: get.jsx
 Entry point called by Relay runtime.
 
 **Signature:**
@@ -203,7 +201,7 @@ To iterate quickly on Android without rebuilding the APK:
 - Check fetch response status in DevTools
 
 ## Key Files
-- `hooks/client/get-client.jsx` - Main entry point
+- `hooks/client/get.jsx` - Main entry point
 - `hooks/client/query-client.jsx` - Search router
 - `hooks/client/plugin/tmdb.mjs` - TMDB provider
 - `hooks/client/plugin/yts.mjs` - YTS provider
@@ -213,9 +211,9 @@ To iterate quickly on Android without rebuilding the APK:
 
 Runtime injects before hook execution:
 ```typescript
-const filename = "/hooks/client/get-client.jsx"
+const filename = "/hooks/client/get.jsx"
 const dirname = "/hooks/client"
-const url = "http://localhost:5173/hooks/client/get-client.jsx"
+const url = "http://localhost:5173/hooks/client/get.jsx"
 ```
 
 Access via:
