@@ -1,12 +1,31 @@
 import { markdownHtmlFromGetContext } from '@relay/md';
 import { resolveIpfsFromGetContext, fetchIpfsBytesFromGetContext } from '@relay/ipfs';
 import { queryWidth, optimizeRasterFromGetContext } from '@relay/image';
+import { ssrClientHookFromGetContext } from '@relay/ssr';
 
 // =============================================================================
 // server.hooks.get — CleverScript (.cs) dynamic GET hook
 // =============================================================================
 
+function wantsSiteShell(ctx) {
+  try {
+    if (ctx.embedMarkdownRequest === true) return true;
+  } catch (e) {}
+  try {
+    if (ctx.siteShellRequest === true) return true;
+  } catch (e) {}
+  return false;
+}
+
 export default function run(ctx, next) {
+  /* Explicit opt-in: SSR client GET hook for browser HTML, ?embed=1, or repo-host `/`. */
+  if (wantsSiteShell(ctx)) {
+    var ssr = ssrClientHookFromGetContext(ctx, {
+      clientHookPath: "hooks/client/get.jsx"
+    });
+    if (ssr !== null) { return ssr; }
+  }
+
   /* .md → HTML */
   var html = markdownHtmlFromGetContext(ctx);
   if (html !== null) { return html; }
@@ -45,8 +64,9 @@ export default function run(ctx, next) {
 //     contentType   — MIME for the attempted path when known
 //     bodyBase64    — present when the gateway is resizing a raster (decode in Rust, not here)
 //     commitSha, blobOid — Git object ids when applicable (e.g. resize path)
-//     embedMarkdownRequest — true when the resolved blob is markdown and the client asked for an
-//     embed view (`Accept: text/html` / `application/xhtml+xml`, or `?embed=1`). See embed docs above.
+//     embedMarkdownRequest — true when the resolved blob is markdown and the client asked for a
+//     site shell (`?embed=1` or Accept: text/html). The hook decides whether to call `@relay/ssr`.
+//     siteShellRequest — true for repo-host `/` (no path). Same SSR opt-in as embedMarkdownRequest.
 //
 //   `next` — a function injected only for GET hooks. Calling `return next()` asks the gateway
 //   to serve `ctx.relPath` as a normal file response (Rust reads the blob): UTF‑8/text vs
@@ -68,6 +88,11 @@ export default function run(ctx, next) {
 //   import { toWebp } from '@relay/image'
 //     Lower level: `(base64String, maxWidth?) => base64WebpString`. Full decode/encode still
 //     runs in Rust; you assemble the `{ kind:'file', ... }` object yourself if you use this.
+//
+//   import { ssrClientHookFromGetContext } from '@relay/ssr'
+//     Explicit SSR opt-in. Call it only on routes your site wants server-rendered. It executes the
+//     client GET hook with Platform::Web, returns a complete HTML document with hydration assets,
+//     and returns null if rendering fails so your hook can choose its own fallback.
 //
 //   import { readFile, readFileBase64 } from '@relay/git'
 //     Read any path visible in the *current hook branch tip* inside the repo. `readFile` returns
