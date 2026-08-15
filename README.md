@@ -13,19 +13,22 @@ Welcome! This is a sample content repository used to exercise the Relay server, 
 
 ## Hooks
 
-The `hooks/` folder contains executable scripts that customize repository behavior. Hooks are divided into **client-side
-** and **server-side** categories, with plugin architecture for extensibility.
+This repo is a **Relay app**: a git tree wired by **`.relay.yaml`**. Glossary: sibling [`relay-runtime/docs/TERMINOLOGY.md`](../relay-runtime/docs/TERMINOLOGY.md).
 
-### Client-Side Hooks
+| Role | Path | Runs |
+|------|------|------|
+| Client GET | `hooks/client/get.jsx` | WASM / JNI — VNode UI |
+| Server GET | `hooks/server/get.cs` | Gateway HTTP / SSR |
+| Server QUERY | `hooks/server/query.cs` | QUERY |
+| Server git | `hooks/server/pre-commit.cs`, `pre-receive.cs`, `index.cs` | Push / index |
 
-These run in the browser or client application when users interact with the repository:
+Do not add a hook-transpiler or `.mjs` execution path.
 
-| Hook             | Purpose                                                                                                                                                |
-|------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `get.jsx` | Main router handling all GET requests: file serving, search, and detail views. Routes through plugins before falling back to file serving or 404 page. |
-| `missing.mjs`    | 404 fallback page rendered when a file or route is not found                                                                                           |
+### Client GET
 
-**Router Routes:**
+`hooks/client/get.jsx` is the UI router (file serving, search, detail views).
+
+**Router routes:**
 
 - `/[path]` — Fetch and render file (e.g., `/README.md`, `/data/movies.json`)
 - `/search/[query]` — Execute search query and render results (e.g., `/search/batman`)
